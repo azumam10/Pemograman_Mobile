@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Memasang Laravel ke folder src/ (hanya sekali, di awal).
+set -euo pipefail
+cd "$(dirname "$0")/.."
+if [ -f src/artisan ]; then echo "Laravel sudah terpasang di src/."; exit 0; fi
+docker compose run --rm --no-deps --user laravel app sh -c \
+  "composer create-project laravel/laravel /tmp/lv --no-interaction && cp -rn /tmp/lv/. /var/www/html/"

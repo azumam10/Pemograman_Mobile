@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Membuat file .env dengan kata sandi acak. Tidak menimpa .env yang sudah ada.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+if [ -f .env ]; then echo ".env sudah ada, tidak ditimpa."; exit 0; fi
+cp .env.example .env
+sed -i \
+  -e "s/^HOST_UID=.*/HOST_UID=$(id -u)/" \
+  -e "s/^HOST_GID=.*/HOST_GID=$(id -g)/" \
+  -e "s/^DB_PASSWORD=.*/DB_PASSWORD=$(openssl rand -hex 16)/" \
+  -e "s/^DB_ROOT_PASSWORD=.*/DB_ROOT_PASSWORD=$(openssl rand -hex 16)/" \
+  -e "s/^REPL_PASSWORD=.*/REPL_PASSWORD=$(openssl rand -hex 16)/" \
+  -e "s/^REDIS_PASSWORD=.*/REDIS_PASSWORD=$(openssl rand -hex 16)/" \
+  .env
+chmod 600 .env
+echo ".env dibuat dengan kata sandi acak."

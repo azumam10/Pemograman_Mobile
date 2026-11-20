@@ -1,0 +1,205 @@
+name: desaku
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+# Dasar untuk semua container PHP (app, queue, scheduler)
+x-php: &php
+  build:
+    context: ./docker/php
+    args:
+      HOST_UID: ${HOST_UID:-1000}
+      HOST_GID: ${HOST_GID:-1000}
+  image: desaku_php:latest
+  restart: ${RESTART_POLICY:-no}
+  working_dir: /var/www/html
+  volumes:
+    - ./src:/var/www/html
+  environment:
+    TZ: ${TZ:-Asia/Jakarta}
+    DB_CONNECTION: mysql
+    DB_HOST: db_master
+    DB_READ_HOST: db_replica
+    DB_PORT: 3306
+    DB_DATABASE: ${DB_DATABASE:-desaku}
+    DB_USERNAME: ${DB_USERNAME:-desaku}
+    DB_PASSWORD: ${DB_PASSWORD:?isi DB_PASSWORD di .env (jalankan bin/setup)}
+    REDIS_CLIENT: phpredis
+    REDIS_HOST: redis
+    REDIS_PORT: 6379
+    REDIS_PASSWORD: ${REDIS_PASSWORD:?isi REDIS_PASSWORD di .env (jalankan bin/setup)}
+    CACHE_STORE: redis
+    QUEUE_CONNECTION: redis
+    SESSION_DRIVER: redis
+    DB_USE_REPLICA: ${DB_USE_REPLICA:-false}
+  security_opt:
+    - no-new-privileges:true
+  logging: *logging
+  networks: [web, backend]
+  depends_on:
+    db_master:
+      condition: service_healthy
+    redis:
+      condition: service_healthy
+
+services:
+  # ── Web server: hanya ini yang terbuka ke luar ────────────
+  nginx:
+    image: nginxinc/nginx-unprivileged:1.27-alpine
+    restart: ${RESTART_POLICY:-no}
+    ports:
+      - "${APP_BIND:-127.0.0.1}:${APP_PORT:-8000}:8080"
+    volumes:
+      # Hanya folder public yang dilihat Nginx, kode aplikasi tidak
+      - ./src/public:/var/www/html/public:ro
+      - ./src/storage/app/public:/var/www/html/storage/app/public:ro
+      - ./docker/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    logging: *logging
+    networks: [web]
+    depends_on:
+      - app
+
+  # ── PHP-FPM (Laravel) ─────────────────────────────────────
+  app:
+    <<: *php
+
+  # ── Worker antrean (push notification, dll) ───────────────
+  queue:
+    <<: *php
+    profiles: [workers]
+    user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
+    command: php artisan queue:work redis --sleep=3 --tries=3 --max-time=3600
+
+  # ── Penjadwal tugas Laravel (pengganti cron) ──────────────
+  scheduler:
+    <<: *php
+    profiles: [workers]
+    user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
+    command: php artisan schedule:work
+
+  # ── MySQL master (tulis) ──────────────────────────────────
+  db_master:
+    image: mysql:8.4
+    restart: ${RESTART_POLICY:-no}
+    environment:
+      TZ: ${TZ:-Asia/Jakarta}
+      MYSQL_DATABASE: ${DB_DATABASE:-desaku}
+      MYSQL_USER: ${DB_USERNAME:-desaku}
+      MYSQL_PASSWORD: ${DB_PASSWORD:?isi DB_PASSWORD di .env}
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?isi DB_ROOT_PASSWORD di .env}
+      REPL_USER: ${REPL_USER:-replicator}
+      REPL_PASSWORD: ${REPL_PASSWORD:?isi REPL_PASSWORD di .env}
+    volumes:
+      - db_master_data:/var/lib/mysql
+      - ./docker/mysql/master/conf.d:/etc/mysql/conf.d:ro
+      - ./docker/mysql/master/init-master.sh:/docker-entrypoint-initdb.d/init-master.sh:ro
+    security_opt:
+      - no-new-privileges:true
+    logging: *logging
+    networks: [backend]
+    healthcheck:
+      test: ["CMD-SHELL", "MYSQL_PWD=\"$$MYSQL_ROOT_PASSWORD\" mysqladmin ping -h 127.0.0.1 -uroot --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
+  # ── MySQL replica (baca saja) ─────────────────────────────
+  db_replica:
+    image: mysql:8.4
+    restart: ${RESTART_POLICY:-no}
+    environment:
+      TZ: ${TZ:-Asia/Jakarta}
+      MYSQL_DATABASE: ${DB_DATABASE:-desaku}
+      MYSQL_USER: ${DB_USERNAME:-desaku}
+      MYSQL_PASSWORD: ${DB_PASSWORD:?isi DB_PASSWORD di .env}
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?isi DB_ROOT_PASSWORD di .env}
+      DB_MASTER_HOST: db_master
+      REPL_USER: ${REPL_USER:-replicator}
+      REPL_PASSWORD: ${REPL_PASSWORD:?isi REPL_PASSWORD di .env}
+    volumes:
+      - db_replica_data:/var/lib/mysql
+      - ./docker/mysql/replica/conf.d:/etc/mysql/conf.d:ro
+      - ./docker/mysql/replica/init-replica.sh:/docker-entrypoint-initdb.d/init-replica.sh:ro
+    security_opt:
+      - no-new-privileges:true
+    logging: *logging
+    networks: [backend]
+    depends_on:
+      db_master:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "MYSQL_PWD=\"$$MYSQL_ROOT_PASSWORD\" mysqladmin ping -h 127.0.0.1 -uroot --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 60s
+
+  # ── Redis (cache + antrean), wajib kata sandi ─────────────
+  redis:
+    image: redis:7.4-alpine
+    restart: ${RESTART_POLICY:-no}
+    command: ["sh", "-c", "exec redis-server --requirepass \"$$REDIS_PASSWORD\" --appendonly yes"]
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?isi REDIS_PASSWORD di .env}
+      REDISCLI_AUTH: ${REDIS_PASSWORD}
+    volumes:
+      - redis_data:/data
+    security_opt:
+      - no-new-privileges:true
+    logging: *logging
+    networks: [backend]
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli ping | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ── Alat bantu (hanya jalan jika diminta: --profile tools) ─
+  phpmyadmin:
+    image: phpmyadmin:5.2
+    profiles: [tools]
+    environment:
+      PMA_HOST: db_master
+    ports:
+      - "127.0.0.1:${PMA_PORT:-8080}:80"
+    security_opt:
+      - no-new-privileges:true
+    networks: [backend, tools]
+    depends_on:
+      db_master:
+        condition: service_healthy
+
+  node:
+    image: node:22-alpine
+    profiles: [tools]
+    user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
+    working_dir: /var/www/html
+    environment:
+      HOME: /tmp
+    volumes:
+      - ./src:/var/www/html
+    ports:
+      - "127.0.0.1:5173:5173"
+    networks: [tools]
+
+networks:
+  web:
+    driver: bridge
+  # internal = tidak bisa diakses dari luar, tempat database dan Redis
+  backend:
+    driver: bridge
+    internal: true
+  tools:
+    driver: bridge
+
+volumes:
+  db_master_data:
+  db_replica_data:
+  redis_data:

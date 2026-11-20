@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# Replikasi sehat jika: Replica_IO_Running=Yes dan Replica_SQL_Running=Yes
+cd "$(dirname "$0")/.." && exec docker compose exec db_replica sh -c \
+  'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot -e "SHOW REPLICA STATUS\G" | grep -E "Replica_(IO|SQL)_Running:|Last_(IO|SQL)_Error:|Seconds_Behind_Source"'

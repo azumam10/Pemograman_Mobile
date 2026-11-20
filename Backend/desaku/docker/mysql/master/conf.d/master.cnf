@@ -1,0 +1,9 @@
+[mysqld]
+server-id=1
+gtid_mode=ON
+enforce_gtid_consistency=ON
+log_bin=mysql-bin
+binlog_expire_logs_seconds=604800
+max_binlog_size=200M
+character-set-server=utf8mb4
+collation-server=utf8mb4_unicode_ci
