@@ -1,1 +1,10 @@
 *.Zone.Identifier
+
+# Rahasia: jaring pengaman tingkat root (jangan pernah di-commit)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*service-account*.json
+firebase-adminsdk*.json
