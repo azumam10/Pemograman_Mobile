@@ -344,6 +344,20 @@ URL cantik seperti `/api/v1/activities` bisa jalan: tidak ada file `activities`,
   jahat) dijawab 404.
 - File tersembunyi (`.env`, `.git`) ditolak, kecuali `.well-known` (dipakai untuk sertifikat HTTPS nanti).
 
+Tambahan (setelah Flutter web dicoba di Chrome):
+
+```nginx
+location ^~ /storage/ {
+    add_header Access-Control-Allow-Origin "*" always;
+    try_files $uri =404;
+}
+```
+
+Gambar unggahan (gambar berita, foto profil) disajikan langsung oleh Nginx, bukan oleh Laravel. Browser
+menolak memuat gambar dari alamat yang berbeda dengan halamannya kecuali server memberi izin lewat header
+CORS. Laravel sudah memberi izin itu untuk API, tetapi file statis di `/storage` tidak lewat Laravel,
+jadi izinnya ditambahkan di sini. Aplikasi mobile (bukan browser) tidak butuh ini, hanya Flutter web.
+
 ## 6. MySQL dan replikasi
 
 ### 6.1 Apa itu replikasi?

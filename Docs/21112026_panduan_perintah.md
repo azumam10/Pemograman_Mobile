@@ -29,6 +29,9 @@ docker compose down             # matikan container (data database TETAP aman)
 
 ⚠️ Jangan tambahkan `-v`. Itu menghapus volume, berarti **seluruh isi database hilang**.
 
+Bila pernah menyalakan queue/scheduler/phpMyAdmin (profile), `down` biasa melewatinya dan jaringan tetap "in use". Gunakan
+`docker compose --profile '*' down`, atau tulis `COMPOSE_PROFILES=workers` di `.env` Docker.
+
 ### Setelah `git pull` atau pindah komputer
 
 ```bash
@@ -169,10 +172,23 @@ curl -s -H "Accept: application/json" -H "Authorization: Bearer $TOKEN" http://l
 
 ## 9. Flutter
 
+**Menjalankan di Chrome** (tanpa emulator; paling ringan untuk laptop):
+
+```bash
+cd /home/umam/pemob/Frontend/desaku
+flutter run -d web-server --web-port 5000   # lalu buka http://localhost:5000 di Chrome Windows
+```
+
+Pastikan backend menyala (`docker compose up -d`). Alamat API otomatis `http://localhost:8000/api/v1` untuk Chrome dan
+`http://10.0.2.2:8000/api/v1` untuk emulator Android; ganti dengan `--dart-define=API_BASE_URL=...`.
+Tekan **Ctrl+Shift+R** di Chrome bila tampilan tidak berubah setelah kode diganti. Di web, ganti foto profil dan unggah dokumen
+belum jalan (butuh `bytes`, bukan `path`).
+
 ```bash
 cd /home/umam/pemob/Frontend/desaku
 flutter pub get                 # unduh dependensi
 flutter analyze                 # periksa kode
+flutter test                    # 21 tes (tes live dilewati bila backend mati)
 flutter run                     # jalankan di emulator / HP
 flutter build apk --debug       # bangun file APK
 ```

@@ -15,7 +15,7 @@ nama file, perintah, dan potongan kode di sini benar-benar ada di proyek.
 | 5 | [API dan autentikasi](21112026_api_dan_autentikasi.md) | REST, token Sanctum, validasi, unggah dokumen, contoh `curl` | paham cara Flutter akan "berbicara" dengan backend |
 | 6 | [Alur kerja](21112026_alur_kerja.md) | Diagram urutan tiap fitur: registrasi, kegiatan, pengajuan bantuan, notifikasi | melihat satu fitur dari awal sampai akhir |
 | 7 | [Frontend, Figma, dan Git](21112026_frontend.md) | Struktur Flutter, desain Figma, GitHub, dan rencana menyambung ke API | tahu langkah berikutnya |
-| 8 | [Keamanan dan pengujian](21112026_keamanan_dan_pengujian.md) | Ancaman vs pertahanan, 21 tes otomatis, cara menulis tes | paham kenapa aman dan terbukti benar |
+| 8 | [Keamanan dan pengujian](21112026_keamanan_dan_pengujian.md) | Ancaman vs pertahanan, 40 tes backend + 21 tes Flutter, cara menulis tes | paham kenapa aman dan terbukti benar |
 | 9 | [Catatan error dan solusi](21112026_catatan_error_dan_solusi.md) | Error yang benar-benar terjadi, penyebab, cara diagnosa | tidak panik saat ada error |
 | 10 | [Panduan perintah](21112026_panduan_perintah.md) | Contekan perintah dan glosarium istilah | mencari perintah dengan cepat |
 
@@ -34,7 +34,7 @@ Dokumen resmi sebelumnya (`BRD.md`, `PRD.md`) tetap menjadi sumber kebutuhan. Ca
 ```
 pemob/
 ├── Docs/                      ← BRD, PRD, dan catatan belajar ini
-├── Frontend/desaku/           ← aplikasi Flutter (20 layar, masih data dummy)
+├── Frontend/desaku/           ← aplikasi Flutter (20 layar; login, registrasi, verifikasi, dan berita sudah dari API)
 ├── Backend/desaku/            ← backend Laravel + konfigurasi Docker
 │   ├── docker-compose.yml     ← definisi 9 layanan
 │   ├── docker/                ← Dockerfile PHP, config Nginx & MySQL
@@ -50,13 +50,13 @@ pemob/
 
 | Bagian | Status |
 |---|---|
-| Aplikasi Flutter | Selesai, tetapi masih memakai data dummy |
+| Aplikasi Flutter | 20 layar selesai. **Login, registrasi, verifikasi akun, dan berita (dengan gambar) sudah tersambung ke API**; kegiatan, program bantuan, dan notifikasi masih data dummy |
 | Desain Figma (wireframe + prototype) | Dibuat lewat plugin; plugin v2 belum dikonfirmasi berjalan benar |
-| Backend Laravel + API | Selesai dan teruji (21 tes otomatis lolos) |
-| Panel admin web | Selesai dan teruji |
+| Backend Laravel + API | Selesai dan teruji (40 tes otomatis lolos) |
+| Panel admin web | Selesai; tampilan dirancang ulang: terang, datar, dengan statistik dan grafik |
 | Docker | Berjalan |
-| Menyambung Flutter ke API | **Belum** |
+| Menyambung Flutter ke API | **Sebagian** (tahap 0–1 dan berita selesai; kegiatan, bantuan, notifikasi, unggah dokumen belum) |
 | Push notification (FCM) | Kode ada, **belum diuji** (butuh akun Firebase) |
 | Kirim OTP lewat SMS | **Belum** (sementara kode OTP ditulis di log) |
 | HTTPS / deploy ke server | **Belum** |
-| Commit backend ke GitHub | **Belum** |
+| Commit ke GitHub | Backend dan dokumen sudah; perubahan Flutter + dashboard baru di-commit 21 Nov 2026 |

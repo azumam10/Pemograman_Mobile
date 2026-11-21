@@ -156,6 +156,98 @@ lebih dulu oleh kita sendiri, supaya Docker tidak membuatnya sebagai milik `root
 | Gambar berita/foto tidak tampil | Belum `storage:link` | `ls src/public/storage` | `bin/artisan storage:link` |
 | Queue tidak memproses | Profile `workers` belum menyala | `docker compose ps` | `docker compose --profile workers up -d` |
 
+## Bagian C: Tambahan dari sesi Flutter dan dashboard (21 November 2026)
+
+### C1. Beranda admin error 500: `Cannot access offset of type ApplicationStatus on array`
+
+| | |
+|---|---|
+| **Gejala** | Beranda admin menampilkan halaman galat Laravel saat ada data pengajuan |
+| **Penyebab** | Kolom `status` di model di-*cast* ke enum. `pluck('c', 'status')` dan `groupBy('status')` pada hasil model memakai **objek enum** sebagai kunci array, bukan teks |
+| **Menemukan** | Tangkapan layar halaman galat menunjuk baris `DashboardStats.php:137`; tes lama tidak menangkapnya karena belum ada tes beranda dengan data |
+| **Solusi** | Query pengelompokan memakai `DB::table(...)` (teks mentah). Ditambah tes regresi di `DashboardTest` |
+| **Pelajaran** | Cast model membantu di PHP tetapi mengubah bentuk hasil `pluck`/`groupBy`. Fitur baru butuh tes **dengan data**, bukan hanya "halaman terbuka" |
+
+### C2. Semua halaman admin error: `unexpected token "else", expecting end of file`
+
+| | |
+|---|---|
+| **Gejala** | Setelah layout diubah, halaman admin konten error 500 (kemudian terlihat berlaku untuk semua) |
+| **Penyebab** | `@php($u = auth()->user())` (satu baris) dicocokkan Blade sebagai **awal** blok `@php ... @endphp` di bawahnya. Isinya `@if($u)` ikut tertelan sebagai kode PHP, sehingga `@else` tak punya pasangan |
+| **Menemukan** | Melihat berkas hasil kompilasi di `storage/framework/views/` (baris awalnya menunjukkan `<?php($u = ...)` rusak) |
+| **Solusi** | Ganti semua bentuk satu baris menjadi blok: `@php $u = auth()->user(); @endphp` |
+| **Pelajaran** | Saat templat error aneh, baca **hasil kompilasinya**, bukan hanya sumbernya |
+
+### C3. Tangkapan layar yang dinilai ternyata gambar lama
+
+| | |
+|---|---|
+| **Gejala** | Setelah halaman diubah, tangkapan layar tampak identik dengan sebelumnya |
+| **Penyebab** | Dua lapis: (1) Chrome tidak menimpa berkas gambar lama dan skrip tetap melapor "ok"; (2) pada shell **zsh**, `set -- $p` tidak memecah variabel, sehingga skrip menerima satu argumen utuh (jebakan yang sama seperti di A4) |
+| **Solusi** | Skrip menghapus hasil lama sebelum memotret, memeriksa berkas baru benar-benar terbentuk, dan gagal keras bila login/halaman salah. Argumen dipanggil satu per satu |
+| **Pelajaran** | Pengujian visual yang tidak memverifikasi dirinya sendiri bisa memberi rasa aman palsu |
+
+### C4. Tampilan ponsel tampak terpotong di Chrome headless
+
+| | |
+|---|---|
+| **Gejala** | Tangkapan layar 390px memperlihatkan isi terpotong di kanan, mirip tata letak rusak |
+| **Penyebab** | Chrome headless punya **lebar jendela minimum ±500px**; halaman ditata 500px tetapi gambar dipotong 390px |
+| **Solusi** | Uji layar sempit di 500px (sudah di bawah titik putus 640px) |
+
+### C5. Login admin ditolak saat mengambil banyak tangkapan layar
+
+Login admin dibatasi **10x/menit** (`throttle:10,1`). Rangkaian tangkapan layar berturut-turut bisa terkena batas itu. Beri jeda atau
+gunakan satu sesi. Itu fitur keamanan yang bekerja, bukan galat.
+
+### C6. Tes Flutter: `NetworkImage` tidak ditemukan padahal gambarnya tampil
+
+| | |
+|---|---|
+| **Penyebab** | Gambar diberi `cacheWidth`, sehingga Flutter membungkus provider-nya: `Image.image` adalah `ResizeImage(NetworkImage)`, bukan `NetworkImage` |
+| **Solusi** | Tes membuka pembungkus (`p is ResizeImage ? p.imageProvider : p`) sebelum memeriksa tipenya |
+| **Pelajaran** | Kegagalan tes bisa berasal dari tesnya; periksa dulu apa yang sebenarnya ada di pohon widget |
+
+### C7. Tes live Flutter gagal: Budi sudah "verified"
+
+| | |
+|---|---|
+| **Gejala** | `Expected: pending, Actual: verified` pada tes warga menunggu verifikasi |
+| **Penyebab** | Saat menguji panel admin, Budi sudah disetujui, jadi data seeder berubah |
+| **Solusi** | Data dikembalikan (`pending`), dan tesnya **dilewati** (bukan gagal) bila Budi sudah diverifikasi |
+| **Pelajaran** | Tes yang memakai data bersama harus tahan terhadap perubahan data, atau memulihkannya |
+
+### C8. Setelah `migrate:fresh`, aplikasi Flutter perlu login ulang
+
+`migrate:fresh` menghapus tabel `personal_access_tokens`, sehingga token tersimpan di perangkat tidak berlaku. Aplikasi menangani ini dengan benar
+(`restoreSession` membuang token yang ditolak dan membuka layar login), tetapi pengguna perlu masuk lagi. Wajar pada pengembangan.
+
+### C9. Registrasi "sudah terdaftar" padahal nama baru
+
+NIK dan HP yang diisi ternyata milik salah satu warga pengisi seeder (nama acak "Wawan Nainggolan"). Sistem hanya memeriksa **NIK dan nomor HP**,
+bukan nama. Bukti ada di log: galat yang lebih panjang dari biasanya (dua kolom bentrok). Gunakan NIK dan HP yang belum dipakai untuk uji coba.
+
+### C10. `docker compose down` gagal menghapus jaringan ("Resource is still in use")
+
+Container `queue` dan `scheduler` ada di *profile* `workers`, sehingga `down` biasa melewatinya dan mereka masih memakai jaringan. Gunakan
+`docker compose --profile '*' down` atau tulis `COMPOSE_PROFILES=workers` di `.env` Docker.
+
+### C11. `docker could not be found in this WSL 2 distro` setelah istirahat
+
+Docker Desktop di Windows belum berjalan. Buka Docker Desktop, tunggu **Engine running**, lalu `docker ps` dan `docker compose up -d`.
+
+### C12. Hal desain yang "lolos tes" tetapi salah
+
+| Temuan | Cara ketahuan | Perbaikan |
+|---|---|---|
+| Kartu "Warga terverifikasi" menampilkan delta pendaftar baru | Membaca tangkapan layar dengan kritis: angka dan deltanya menjelaskan hal berbeda | Dipecah jadi dua kartu |
+| Urutan status pada grafik gagal uji buta warna | Menjalankan `validate_palette.py` pada urutan alur kerja | Urutan dipilih dari 20 yang lolos |
+| Scrollbar tebal di menu samping | Tangkapan layar dari pengguna | Menu dipadatkan, scrollbar disembunyikan |
+| Gaya terlalu berat/kuno | Umpan balik pengguna | Dirancang ulang: terang, datar, font Inter |
+
+Pelajaran umum: tes otomatis membuktikan kode berjalan sesuai maksud; hanya **melihat hasilnya** yang membuktikan maksudnya benar.
+
+
 ## Latihan
 
 1. Sengaja hapus file `.env` Docker (salin dulu!). Jalankan `docker compose up -d`. Pesan apa yang muncul? Pulihkan.
@@ -171,3 +263,5 @@ lebih dulu oleh kita sendiri, supaya Docker tidak membuatnya sebagai milik `root
 3. Pada A6, kenapa resource tidak dibungkus `data`, dan bagaimana mencegahnya terulang?
 4. Urutkan prioritas konfigurasi: `.env`, nilai bawaan di `config/*.php`, variabel lingkungan nyata.
 5. Kenapa `bin/artisan` bisa menjangkau database sedangkan `php artisan` dari WSL tidak?
+6. Pada C1, kenapa tes "halaman terbuka" saja tidak cukup untuk menangkap bug itu?
+7. Pada C2, kenapa membaca berkas hasil kompilasi lebih berguna daripada membaca sumber templat?

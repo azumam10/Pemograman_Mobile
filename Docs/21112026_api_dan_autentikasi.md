@@ -250,9 +250,10 @@ curl -s -i -H "Accept: application/json" $URL/me | head -1
 Alat lain yang lebih nyaman untuk mencoba: **Postman**, **Insomnia**, atau ekstensi **REST Client** di VS Code.
 Intinya sama: pilih metode, isi alamat, tambah header `Authorization`, lalu lihat jawaban.
 
-## 8. Cuplikan sisi Flutter (rencana, belum ada di proyek)
+## 8. Sisi Flutter
 
-Ini gambaran cara Flutter akan memanggil API. Paket `http` perlu ditambahkan ke `pubspec.yaml`.
+Klien sungguhan sudah ada di `Frontend/desaku/lib/core/api_client.dart` (dijelaskan di dokumen Frontend bagian 7). Cuplikan di bawah
+adalah versi yang disederhanakan untuk dipelajari; versi proyek menambahkan token, batas waktu, dan penanganan galat.
 
 ```dart
 import 'dart:convert';
@@ -293,7 +294,7 @@ Future<void> submitApplication(String token, int programId,
 }
 ```
 
-Catatan untuk saat menyambungkan: Android memblokir HTTP polos secara default pada versi baru.
+Catatan: gambar berita (`image_url`) disajikan Nginx dari `/storage/` dengan header CORS, jadi bisa dimuat Flutter web. Android memblokir HTTP polos secara default pada versi baru.
 Untuk pengembangan, tambahkan `android:usesCleartextTraffic="true"` pada `<application>` di
 `android/app/src/main/AndroidManifest.xml`. **Untuk produksi, wajib HTTPS** dan hapus pengaturan itu.
 

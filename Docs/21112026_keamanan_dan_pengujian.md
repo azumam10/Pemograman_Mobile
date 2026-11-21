@@ -2,7 +2,7 @@
 
 Dua topik ini disatukan karena saling berkaitan: **keamanan yang tidak diuji hanyalah niat baik.**
 Dokumen ini menjelaskan apa saja yang dilindungi, dengan cara apa, apa yang *belum* terlindungi, dan
-bagaimana kita membuktikan aturan-aturannya benar lewat 21 tes otomatis.
+bagaimana kita membuktikan aturan-aturannya benar lewat 40 tes backend dan 21 tes Flutter.
 
 ## Bagian A: Keamanan
 
@@ -108,14 +108,30 @@ bin/artisan test
 Manfaat lain: tes adalah **dokumentasi yang bisa dijalankan**. Judul tes seperti
 `test_cancel_only_until_24_hours_before_start` menceritakan aturan bisnisnya.
 
-### 6. Yang diuji (21 tes)
+### 6. Yang diuji (40 tes backend)
 
 | File | Tes | Mengunci aturan |
 |---|---|---|
 | `AuthApiTest` (5) | register membuat akun `pending` + NIK terenkripsi; NIK dan HP dobel ditolak; login via NIK atau HP (berbagai format); admin tidak bisa login lewat API; endpoint butuh token | FR-01/02/05, AB-02 |
 | `ActivityApiTest` (5) | warga belum verifikasi ditolak; daftar lalu daftar lagi ditolak; kuota penuh / sudah lewat / dibatalkan ditolak; batal hanya sampai H-24 jam; bisa daftar ulang setelah batal | FR-09/10, AB-01 |
 | `AidApplicationApiTest` (5) | kirim pengajuan menyimpan data + dokumen + riwayat + notifikasi; validasi isian dinamis & dokumen wajib; pengajuan ganda dan periode ditutup ditolak; perbaikan hanya saat `needs_fix`; warga lain tidak bisa melihat/mengunduh | FR-18..22, NFR-03 |
+| `DashboardTest` (12) | angka statistik benar (menunggu, terlambat, delta vs periode lalu), urutan dan warna status pada grafik, deret harian terisi nol, meter kuota (hampir penuh, penuh), filter rentang menolak nilai asing, admin konten tidak melihat grafik admin penuh, **nama program berisi skrip di-escape**, lencana sidebar, semua halaman admin tetap terbuka | FR-27, NFR-02 |
+| `ChartsTest` (7, tes unit) | pembagian skala sumbu, spesifikasi tanda (garis 2px, area 10%, cincin 2px, tanpa garis putus), tooltip memuat nilai dan tanggal, pesan data kosong, label di-escape, sparkline | – |
 | `AdminPanelTest` (6) | tamu dialihkan, warga ditolak; admin konten hanya mengakses konten (403 sisanya); ubah status wajib alasan, memberi notifikasi, tercatat di log; status final tidak bisa diubah; setujui/tolak warga; kegiatan baru memberi notifikasi hanya ke warga terverifikasi | FR-24/25/28/30, AB-05 |
+
+### 6b. Tes di sisi Flutter (21 tes)
+
+| File | Isi |
+|---|---|
+| `test/widget_test.dart` (8) | Alur layar: login, registrasi, navigasi tab, kegiatan, bantuan, notifikasi, serta beranda tanpa kartu Notifikasi. Memakai **server palsu** (`test/fake_api.dart`), jadi tidak butuh jaringan |
+| `test/news_item_test.dart` (4) | `NewsItem.fromJson` membaca gambar dari pegawai desa; kartu berita memakai gambar dari server atau batik sebagai cadangan |
+| `test/live_api_test.dart` (9) | **Tes ke backend sungguhan**: login benar/salah, registrasi NIK ganda, NIK tersamar, logout mencabut token, pulihkan sesi, token palsu dibuang, 401 memanggil `onUnauthorized`, berita dimuat, server mati → pesan ramah |
+
+Tes live **otomatis dilewati** bila backend tidak menyala, dan hanya membaca data (tidak membuat akun baru). Dua hal yang perlu diingat:
+- Login dibatasi 5x/menit per akun, jadi jangan menjalankannya berulang dalam semenit.
+- Satu tes bergantung pada data awal seeder (Budi Santoso masih menunggu verifikasi). Bila ia sudah disetujui, tes itu dilewati, bukan gagal.
+
+Jalankan: `flutter test` (dari `Frontend/desaku`).
 
 ### 7. Cara kerja satu tes
 
@@ -191,7 +207,7 @@ Mengakui batas tes sama pentingnya dengan menulisnya.
 - **FCM, OTP via SMS:** tidak diuji karena belum ada layanan sungguhannya.
 - **Tampilan panel admin:** hanya diuji "halaman terbuka dan aksi berjalan", bukan tampilan visual.
 - **Replikasi MySQL dan Docker:** diuji manual (`bin/replica-status`), bukan oleh tes PHP.
-- **Aplikasi Flutter:** belum punya tes terhadap API (belum tersambung).
+- **Aplikasi Flutter di browser/HP sungguhan:** 21 tes Flutter ada (lihat bagian 6b), tetapi tidak ada otomasi yang mengklik layar di Chrome. Panel admin berbeda: tampilannya diperiksa lewat tangkapan layar nyata (lihat dokumen Dashboard).
 
 ### 10. Pengujian manual (pelengkap tes otomatis)
 
