@@ -18,6 +18,7 @@ use App\Models\News;
 use App\Models\User;
 use App\Notifications\AppNotification;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -191,6 +192,88 @@ class DatabaseSeeder extends Seeder
             ]);
         }
 
+        $this->seedHistory($admin, $fillers, $p1, $p2);
+
         $this->command->info('Akun demo: warga NIK 3603010101900001 / demo1234 | admin admin@desaku.test / admin1234 | admin konten konten@desaku.test / konten1234');
+    }
+
+    /**
+     * Riwayat contoh agar grafik di beranda admin bermakna: pendaftaran warga tersebar 60 hari,
+     * antrean verifikasi, dan pengajuan bantuan dengan berbagai status. Tidak memengaruhi akun demo Flutter.
+     * Memakai mt_srand agar hasilnya sama setiap kali di-seed.
+     */
+    private function seedHistory(User $admin, $fillers, AidProgram $p1, AidProgram $p2): void
+    {
+        mt_srand(2026);
+        $pick = fn (array $a) => $a[mt_rand(0, count($a) - 1)];
+        $when = fn (int $daysAgo) => now()->subDays($daysAgo)->setTime(mt_rand(7, 20), mt_rand(0, 59));
+        $pass = Hash::make('demo1234');
+
+        // 1) Warga pengisi mendaftar tersebar 60 hari terakhir, lebih ramai belakangan.
+        foreach ($fillers as $u) {
+            $t = $when((int) round(60 * (mt_rand() / mt_getrandmax()) ** 1.6));
+            DB::table('users')->where('id', $u->id)->update(['created_at' => $t, 'updated_at' => $t]);
+        }
+
+        // 2) Antrean verifikasi dan penolakan.
+        $names = ['Rina Marlina', 'Dedi Kurniawan', 'Sri Wahyuni', 'Agus Setiawan', 'Lilis Suryani', 'Tono Hartono', 'Yuni Astuti',
+            'Hendra Gunawan', 'Maya Puspita', 'Joko Prasetyo', 'Nurhayati', 'Bambang Susilo', 'Fitri Handayani', 'Eko Saputra'];
+        foreach ($names as $i => $name) {
+            $pending = $i < 9;
+            $u = User::create([
+                'name' => $name, 'nik' => '36030188'.str_pad((string) ($i + 1), 8, '0', STR_PAD_LEFT),
+                'kk' => '3603018800'.str_pad((string) ($i + 1), 6, '0', STR_PAD_LEFT), 'phone' => '8157'.str_pad((string) ($i + 1), 7, '0', STR_PAD_LEFT),
+                'password' => $pass, 'role' => UserRole::Resident,
+                'verification_status' => $pending ? VerificationStatus::Pending : VerificationStatus::Rejected,
+                'reject_reason' => $pending ? null : $pick(['Nomor KK tidak sesuai data desa.', 'NIK tidak ditemukan pada data kependudukan desa.']),
+                'verified_by' => $pending ? null : $admin->id,
+            ]);
+            $t = $when($pending ? mt_rand(0, 9) : mt_rand(8, 40));
+            DB::table('users')->where('id', $u->id)->update(['created_at' => $t, 'updated_at' => $t]);
+        }
+
+        // 3) Pengajuan bantuan dengan berbagai status, tersebar 45 hari.
+        $plan = array_merge(
+            array_fill(0, 9, 'approved'), array_fill(0, 3, 'rejected'), array_fill(0, 4, 'needs_fix'),
+            array_fill(0, 6, 'sent'), array_fill(0, 4, 'verifying'),
+        );
+        shuffle($plan);
+        $ids = $fillers->pluck('id')->all();
+        shuffle($ids);
+        $reasons = [
+            'needs_fix' => ['Foto Kartu Keluarga buram, mohon unggah ulang.', 'Dokumen KTP terpotong, mohon difoto ulang utuh.', 'Surat keterangan belum ditandatangani.'],
+            'rejected' => ['Sudah menerima bantuan sosial lain (PKH).', 'Penghasilan melebihi batas yang ditetapkan program.', 'Tidak memenuhi syarat domisili.'],
+        ];
+
+        foreach ($plan as $i => $status) {
+            $program = $i % 2 === 0 ? $p1 : $p2;
+            $ago = match ($status) {
+                'approved', 'rejected' => mt_rand(10, 45), 'needs_fix' => mt_rand(4, 14), 'verifying' => mt_rand(3, 12), 'sent' => mt_rand(0, 8),
+            };
+            $submitted = $when($ago);
+            $data = $program->id === $p1->id
+                ? ['kondisi' => $pick(['Hamil', 'Menyusui']), 'usia' => $pick(['12 minggu', '20 minggu', '28 minggu', '4 bulan', '8 bulan']),
+                    'anak' => (string) mt_rand(0, 3), 'faskes' => $pick(['Posyandu Melati II', 'Puskesmas Sukamaju', 'Posyandu Mawar I'])]
+                : ['pekerjaan' => $pick(['Buruh tani', 'Pedagang kecil', 'Buruh bangunan', 'Pengemudi ojek']), 'penghasilan' => (string) (mt_rand(6, 18) * 100000),
+                    'tanggungan' => (string) mt_rand(2, 6), 'alasan' => $pick(['Penghasilan menurun sejak musim kemarau.', 'Kehilangan pekerjaan tetap.', 'Banyak tanggungan keluarga.'])];
+
+            $app = AidApplication::create([
+                'user_id' => $ids[$i], 'aid_program_id' => $program->id, 'data' => $data,
+                'status' => ApplicationStatus::from($status), 'status_reason' => $reasons[$status][0] ?? null, 'submitted_at' => $submitted,
+            ]);
+
+            $steps = [[ApplicationStatus::Sent, $submitted, null, null]];
+            if ($status !== 'sent') {
+                $steps[] = [ApplicationStatus::Verifying, $submitted->copy()->addDay(), null, $admin->id];
+            }
+            if (in_array($status, ['approved', 'rejected', 'needs_fix'], true)) {
+                $final = $submitted->copy()->addDays(mt_rand(2, 4));
+                $steps[] = [ApplicationStatus::from($status), $final->isFuture() ? now() : $final, $reasons[$status][0] ?? null, $admin->id];
+            }
+            foreach ($steps as [$st, $time, $reason, $by]) {
+                ApplicationStatusHistory::create(['aid_application_id' => $app->id, 'status' => $st, 'reason' => $reason, 'changed_by' => $by, 'created_at' => $time]);
+            }
+            DB::table('aid_applications')->where('id', $app->id)->update(['created_at' => $submitted, 'updated_at' => end($steps)[1]]);
+        }
     }
 }

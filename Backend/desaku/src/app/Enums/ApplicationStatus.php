@@ -22,6 +22,31 @@ enum ApplicationStatus: string
         };
     }
 
+    /** Warna status, sama dengan aplikasi mobile (lib/core/app_theme.dart). */
+    public function color(): string
+    {
+        return match ($this) {
+            self::Sent => '#2F6FB5',      // info
+            self::Verifying => '#B27A00', // warning
+            self::NeedsFix => '#D2691E',  // orange
+            self::Approved => '#1E8E5A',  // success
+            self::Rejected => '#C62B3B',  // danger
+        };
+    }
+
+    /**
+     * Urutan tetap pada grafik (batang bertumpuk dan batang tersegmen).
+     * Dipilih dari 120 kemungkinan memakai validate_palette.py: lolos semua gerbang keras
+     * (lantai penglihatan normal dan kontras); selisih terburuk untuk buta warna 6,4 sehingga
+     * grafik wajib punya penanda tambahan (celah 2px, legenda berangka, tooltip, tampilan tabel).
+     *
+     * @return array<int, self>
+     */
+    public static function chartOrder(): array
+    {
+        return [self::Approved, self::NeedsFix, self::Sent, self::Verifying, self::Rejected];
+    }
+
     /** FR-24: alasan wajib untuk Perlu Perbaikan dan Ditolak. */
     public function requiresReason(): bool
     {

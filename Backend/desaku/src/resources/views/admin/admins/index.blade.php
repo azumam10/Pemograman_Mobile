@@ -1,8 +1,22 @@
 @extends('admin.layout')
-@section('title', 'Admin')
+@section('title', 'Akun Admin')
 @section('content')
-<div class="bar"><h1 style="margin:0">Akun Admin</h1><span style="flex:1"></span><a class="btn" href="{{ route('admin.admins.create') }}">+ Admin baru</a></div>
-<div class="card"><table><tr><th>Nama</th><th>Email</th><th>Peran</th><th></th></tr>
-@foreach($admins as $a)<tr><td>{{ $a->name }}</td><td>{{ $a->email }}</td><td><span class="badge">{{ $a->role->label() }}</span></td>
-<td>@if($a->id !== auth()->id())<form class="inline" method="post" action="{{ route('admin.admins.destroy', $a) }}" onsubmit="return confirm('Hapus akun admin ini?')">@csrf @method('DELETE')<button class="btn sm sec">Hapus</button></form>@else<span class="mut">Anda</span>@endif</td></tr>@endforeach</table></div>
+<div class="page-head">
+  <div><h1 class="page-title">Akun Admin</h1><p class="page-sub">Admin penuh mengelola semua fitur; admin konten hanya kegiatan dan berita.</p></div>
+  <div class="page-actions"><a class="btn" href="{{ route('admin.admins.create') }}"><x-admin.icon name="plus" class="icon icon-sm" /> Admin baru</a></div>
+</div>
+<div class="card flush">
+  <div class="table-wrap"><table>
+    <thead><tr><th>Admin</th><th>Peran</th><th></th></tr></thead>
+    <tbody>
+    @foreach($admins as $a)
+      <tr>
+        <td><div class="who"><span class="avatar sm">{{ mb_strtoupper(mb_substr($a->name, 0, 1)) }}</span><div><b>{{ $a->name }}</b><span class="sub">{{ $a->email }}</span></div></div></td>
+        <td><span class="badge {{ $a->role === \App\Enums\UserRole::Admin ? 'b-info' : '' }}">{{ $a->role->label() }}</span></td>
+        <td class="right">@if($a->id !== auth()->id())<form class="inline" method="post" action="{{ route('admin.admins.destroy', $a) }}" onsubmit="return confirm('Hapus akun admin ini?')">@csrf @method('DELETE')<button class="btn sm sec">Hapus</button></form>@else<span class="mut">Akun Anda</span>@endif</td>
+      </tr>
+    @endforeach
+    </tbody>
+  </table></div>
+</div>
 @endsection

@@ -1,0 +1,6 @@
+Inter (inter.woff2: varian variabel, subset latin)
+Hak cipta (c) The Inter Project Authors (https://github.com/rsms/inter)
+
+Dilisensikan di bawah SIL Open Font License, Versi 1.1.
+Teks lengkap lisensi: https://openfontlicense.org
+Berkas diambil dari paket npm @fontsource-variable/inter dan disajikan dari server sendiri.

@@ -1,8 +1,9 @@
 @extends('admin.layout')
 @section('title', $program->exists ? 'Ubah Program' : 'Program Baru')
 @section('content')
-<h1>{{ $program->exists ? 'Ubah' : 'Buat' }} Program Bantuan</h1>
-<div class="card">
+<a class="back" href="{{ route('admin.programs.index') }}"><x-admin.icon name="arrow-left" class="icon icon-sm" /> Daftar program</a>
+<div class="page-head"><div><h1 class="page-title">{{ $program->exists ? 'Ubah' : 'Buat' }} Program Bantuan</h1></div></div>
+<div class="card form-narrow">
 <form method="post" action="{{ $program->exists ? route('admin.programs.update', $program) : route('admin.programs.store') }}">@csrf
 @if($program->exists)@method('PUT')@endif
 <label>Nama program</label><input name="name" value="{{ old('name', $program->name) }}" required maxlength="150">
@@ -20,6 +21,6 @@
 <textarea class="code" name="form_fields" required>{{ old('form_fields', $fieldsJson) }}</textarea>
 <p class="mut">Tiap isian: <code>key</code> (huruf kecil/angka/_ , unik), <code>label</code>, <code>kind</code> (text, number, multiline, choice), opsional <code>hint</code>; untuk <code>choice</code> wajib <code>options</code>.</p>
 <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="is_active" value="1" style="width:auto" @checked(old('is_active', $program->is_active))> Program aktif (tampil di aplikasi)</label>
-<p><button class="btn">Simpan</button> <a class="btn sec" href="{{ route('admin.programs.index') }}">Batal</a></p>
+<div class="form-actions"><button class="btn">Simpan</button><a class="btn sec" href="{{ route('admin.programs.index') }}">Batal</a></div>
 </form></div>
 @endsection

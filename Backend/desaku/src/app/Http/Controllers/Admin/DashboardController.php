@@ -2,30 +2,28 @@
 
 namespace App\Http\Controllers\Admin;
 
-use App\Enums\ActivityStatus;
-use App\Enums\ApplicationStatus;
-use App\Enums\VerificationStatus;
+use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
-use App\Models\Activity;
-use App\Models\AidApplication;
-use App\Models\AidProgram;
-use App\Models\News;
-use App\Models\User;
+use App\Support\DashboardStats;
+use Illuminate\Http\Request;
 
-/** FR-27: beranda ringkas. */
+/** FR-27: beranda ringkas dengan statistik. */
 class DashboardController extends Controller
 {
-    public function __invoke()
+    public const RANGES = [7, 30, 90];
+
+    public function __invoke(Request $request)
     {
+        $days = (int) $request->query('range');
+        $days = in_array($days, self::RANGES, true) ? $days : 30;
+
+        $full = $request->user()->role === UserRole::Admin;
+        $stats = new DashboardStats($days);
+
         return view('admin.dashboard', [
-            'pendingResidents' => User::residents()->where('verification_status', VerificationStatus::Pending->value)->count(),
-            'verifiedResidents' => User::verifiedResidents()->count(),
-            'waitingApplications' => AidApplication::whereIn('status', [ApplicationStatus::Sent->value, ApplicationStatus::Verifying->value])->count(),
-            'openPrograms' => AidProgram::where('is_active', true)->whereDate('period_start', '<=', today())->whereDate('period_end', '>=', today())->count(),
-            'upcomingActivities' => Activity::where('status', ActivityStatus::Published->value)->where('starts_at', '>=', now())->count(),
-            'newsCount' => News::count(),
-            'recentApplications' => AidApplication::with(['user', 'program'])->latest('submitted_at')->limit(8)->get(),
-            'pendingList' => User::residents()->where('verification_status', VerificationStatus::Pending->value)->latest()->limit(5)->get(),
-        ]);
+            'days' => $days,
+            'ranges' => self::RANGES,
+            'full' => $full,
+        ] + ($full ? $stats->full() : $stats->content()));
     }
 }
