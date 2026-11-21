@@ -1,18 +1,43 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/app_state.dart';
 import '../../core/app_theme.dart';
 import '../../core/models.dart';
-import '../../widgets/batik_widgets.dart';
 import '../../widgets/form_widgets.dart';
 import '../home/main_shell.dart';
 import 'auth_header.dart';
 import 'login_page.dart';
 
 /// FR-03: status akun "menunggu verifikasi"; fitur layanan dikunci (AB-01).
-class VerificationPage extends StatelessWidget {
+class VerificationPage extends StatefulWidget {
   const VerificationPage({super.key});
+
+  @override
+  State<VerificationPage> createState() => _VerificationPageState();
+}
+
+class _VerificationPageState extends State<VerificationPage> {
+  bool _refreshing = false;
+
+  @override
+  void initState() {
+    super.initState();
+    // Admin mungkin sudah memutuskan sejak halaman ini terakhir dibuka.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _refresh(silent: true));
+  }
+
+  Future<void> _refresh({bool silent = false}) async {
+    setState(() => _refreshing = true);
+    final err = await appState.refreshProfile();
+    if (!mounted) return;
+    setState(() => _refreshing = false);
+    if (silent) return;
+    if (err != null) {
+      showInfo(context, err);
+    } else if (appState.user?.status == VerificationStatus.pending) {
+      showInfo(context, 'Belum ada perubahan. Akun Anda masih menunggu verifikasi admin.');
+    }
+  }
 
   void _toLogin(BuildContext context) {
     appState.logout();
@@ -130,6 +155,15 @@ class VerificationPage extends StatelessWidget {
                     ),
                   ],
                   const SizedBox(height: 14),
+                  if (status != VerificationStatus.verified) ...[
+                    PrimaryButton(
+                      label: 'Periksa Status',
+                      icon: Icons.refresh_rounded,
+                      loading: _refreshing,
+                      onPressed: _refresh,
+                    ),
+                    const SizedBox(height: 14),
+                  ],
                   if (status != VerificationStatus.verified)
                     const HelpCard(
                       title: 'Perlu bantuan verifikasi?',
@@ -145,34 +179,6 @@ class VerificationPage extends StatelessWidget {
                     color: AppColors.maroon,
                     onPressed: () => _toLogin(context),
                   ),
-                  // Simulasi tindakan admin (panel web) — hanya muncul pada mode debug.
-                  if (kDebugMode && status == VerificationStatus.pending) ...[
-                    const SizedBox(height: 20),
-                    const BatikDivider(height: 6),
-                    const SizedBox(height: 12),
-                    const Text(
-                      'MODE DEMO • Simulasi tindakan admin',
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w800,
-                        color: AppColors.info,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    PrimaryButton(
-                      label: 'Simulasikan: Disetujui',
-                      color: AppColors.success,
-                      onPressed: () =>
-                          appState.simulateVerification(approve: true),
-                    ),
-                    const SizedBox(height: 8),
-                    OutlineActionButton(
-                      label: 'Simulasikan: Ditolak',
-                      color: AppColors.danger,
-                      onPressed: () =>
-                          appState.simulateVerification(approve: false),
-                    ),
-                  ],
                 ],
               ),
             ),

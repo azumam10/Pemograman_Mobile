@@ -110,10 +110,7 @@ class HomePage extends StatelessWidget {
               const SizedBox(height: 22),
               const SectionHeader(title: 'Layanan Warga'),
               const SizedBox(height: 12),
-              _ServiceGrid(
-                onNavigate: onNavigate,
-                onNotifications: () => _openNotifications(context),
-              ),
+              _ServiceGrid(onNavigate: onNavigate),
               const SizedBox(height: 22),
               SectionHeader(
                 title: 'Kegiatan Terdekat',
@@ -344,87 +341,105 @@ class _Announcement extends StatelessWidget {
 }
 
 class _ServiceGrid extends StatelessWidget {
-  const _ServiceGrid({required this.onNavigate, required this.onNotifications});
+  const _ServiceGrid({required this.onNavigate});
   final ValueChanged<int> onNavigate;
-  final VoidCallback onNotifications;
 
   @override
   Widget build(BuildContext context) {
-    final items = [
-      (
-        Icons.event_rounded,
-        'Kegiatan Desa',
-        'Daftar & ikuti kegiatan',
-        () => onNavigate(tabActivities),
+    return Column(
+      children: [
+        GridView.count(
+          crossAxisCount: 2,
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          mainAxisSpacing: 12,
+          crossAxisSpacing: 12,
+          childAspectRatio: 0.98,
+          children: [
+            _ServiceTile(
+              icon: Icons.event_rounded,
+              title: 'Kegiatan Desa',
+              subtitle: 'Daftar & ikuti kegiatan',
+              onTap: () => onNavigate(tabActivities),
+            ),
+            _ServiceTile(
+              icon: Icons.volunteer_activism_rounded,
+              title: 'Program Bantuan',
+              subtitle: 'Ajukan & pantau status',
+              onTap: () => onNavigate(tabAid),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        _ServiceTile(
+          icon: Icons.newspaper_rounded,
+          title: 'Berita Desa',
+          subtitle: 'Informasi resmi desa',
+          onTap: () => onNavigate(tabNews),
+          wide: true,
+        ),
+      ],
+    );
+  }
+}
+
+class _ServiceTile extends StatelessWidget {
+  const _ServiceTile({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+    this.wide = false,
+  });
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+  final bool wide; // kartu selebar layar: ikon di kiri, teks di kanan
+
+  @override
+  Widget build(BuildContext context) {
+    final iconBadge = Container(
+      width: 50,
+      height: 50,
+      decoration: BoxDecoration(
+        color: AppColors.purpleSoft,
+        shape: BoxShape.circle,
+        border: Border.all(color: AppColors.gold.withValues(alpha: 0.8)),
       ),
-      (
-        Icons.volunteer_activism_rounded,
-        'Program Bantuan',
-        'Ajukan & pantau status',
-        () => onNavigate(tabAid),
+      child: Icon(icon, color: AppColors.purple, size: 28),
+    );
+    final texts = [
+      Text(
+        title,
+        style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, height: 1.2),
       ),
-      (
-        Icons.newspaper_rounded,
-        'Berita Desa',
-        'Informasi resmi desa',
-        () => onNavigate(tabNews),
-      ),
-      (
-        Icons.notifications_rounded,
-        'Notifikasi',
-        '${appState.unreadCount} belum dibaca',
-        onNotifications,
+      const SizedBox(height: 3),
+      Text(
+        subtitle,
+        style: const TextStyle(fontSize: 16, color: AppColors.textMuted, height: 1.2),
       ),
     ];
-    return GridView.count(
-      crossAxisCount: 2,
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      mainAxisSpacing: 12,
-      crossAxisSpacing: 12,
-      childAspectRatio: 0.98,
-      children: [
-        for (final (icon, title, sub, onTap) in items)
-          SoftCard(
-            onTap: onTap,
-            padding: const EdgeInsets.all(14),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+
+    return SoftCard(
+      onTap: onTap,
+      padding: const EdgeInsets.all(14),
+      child: wide
+          ? Row(
               children: [
-                Container(
-                  width: 50,
-                  height: 50,
-                  decoration: BoxDecoration(
-                    color: AppColors.purpleSoft,
-                    shape: BoxShape.circle,
-                    border: Border.all(
-                      color: AppColors.gold.withValues(alpha: 0.8),
-                    ),
-                  ),
-                  child: Icon(icon, color: AppColors.purple, size: 28),
+                iconBadge,
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: texts),
                 ),
-                const Spacer(),
-                Text(
-                  title,
-                  style: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w800,
-                    height: 1.2,
-                  ),
-                ),
-                const SizedBox(height: 3),
-                Text(
-                  sub,
-                  style: const TextStyle(
-                    fontSize: 16,
-                    color: AppColors.textMuted,
-                    height: 1.2,
-                  ),
-                ),
+                const Icon(Icons.chevron_right_rounded, color: AppColors.textMuted),
               ],
+            )
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [iconBadge, const Spacer(), ...texts],
             ),
-          ),
-      ],
     );
   }
 }

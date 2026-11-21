@@ -1,3 +1,4 @@
+import 'package:desaku/core/api_client.dart';
 import 'package:desaku/core/app_state.dart';
 import 'package:desaku/core/app_theme.dart';
 import 'package:desaku/core/models.dart';
@@ -8,11 +9,14 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'dart:io';
 
+import 'fake_api.dart';
+
 Future<void> _boot(WidgetTester tester) async {
   tester.view.physicalSize = const Size(1080, 2340); // 360 x 780 dp
   tester.view.devicePixelRatio = 3.0;
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
+  api = fakeApi(FakeServer()); // server palsu: tes UI tidak memakai jaringan
   appState.reset();
   await tester.pumpWidget(
     MaterialApp(theme: buildTheme(), home: const LoginPage()),
@@ -215,6 +219,28 @@ void main() {
       expect(appState.resubmitApplication(app, app.data, app.docs), isNotNull);
     },
   );
+
+  testWidgets('Beranda: kartu Notifikasi dihapus, ikon lonceng tetap ada', (tester) async {
+    await _boot(tester);
+    await _loginDemo(tester);
+
+    await tester.scrollUntilVisible(
+      find.text('Berita Desa'),
+      300,
+      scrollable: find.descendant(of: find.byType(ListView).last, matching: find.byType(Scrollable)).first,
+    );
+    expect(find.text('Kegiatan Desa'), findsOneWidget);
+    expect(find.text('Program Bantuan'), findsOneWidget);
+    expect(find.text('Berita Desa'), findsOneWidget);
+    expect(find.textContaining('belum dibaca'), findsNothing); // kartu "Notifikasi" sudah tidak ada
+
+    await tester.scrollUntilVisible(
+      find.byTooltip('Notifikasi'),
+      -300,
+      scrollable: find.descendant(of: find.byType(ListView).last, matching: find.byType(Scrollable)).first,
+    );
+    expect(find.byTooltip('Notifikasi'), findsOneWidget); // notifikasi tetap bisa dibuka dari lonceng
+  });
 
   testWidgets('Notifikasi tampil & dapat dibuka (FR-14)', (tester) async {
     await _boot(tester);

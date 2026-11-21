@@ -5,6 +5,7 @@ import '../../core/app_theme.dart';
 import '../../core/formatters.dart';
 import '../../core/models.dart';
 import '../../widgets/batik_widgets.dart';
+import '../../widgets/news_image.dart';
 import '../../widgets/form_widgets.dart';
 import 'news_detail_page.dart';
 
@@ -20,7 +21,18 @@ class _NewsPageState extends State<NewsPage> {
   NewsCategory? _filter;
 
   @override
-  Widget build(BuildContext context) {
+  void initState() {
+    super.initState();
+    appState.loadNews(); // ambil berita terbaru (termasuk gambarnya) saat tab dibuka
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: appState,
+    builder: (context, _) => _buildPage(context),
+  );
+
+  Widget _buildPage(BuildContext context) {
     final items =
         appState.news
             .where((n) => _filter == null || n.category == _filter)
@@ -28,7 +40,10 @@ class _NewsPageState extends State<NewsPage> {
           ..sort((a, b) => b.date.compareTo(a.date));
     return Scaffold(
       appBar: desaAppBar('Berita & Informasi', showBack: false),
-      body: ListView(
+      body: RefreshIndicator(
+        onRefresh: appState.loadNews,
+        child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
         children: [
           Wrap(
@@ -69,6 +84,7 @@ class _NewsPageState extends State<NewsPage> {
           ],
         ],
       ),
+      ),
     );
   }
 }
@@ -79,7 +95,6 @@ class NewsCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isNotice = item.category == NewsCategory.pengumuman;
     return Container(
       decoration: BoxDecoration(
         color: Colors.white,
@@ -102,28 +117,12 @@ class NewsCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             SizedBox(
-              height: 110,
+              height: 150,
               width: double.infinity,
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  Image.asset(
-                    isNotice ? AppAssets.batik1 : AppAssets.batik2,
-                    fit: BoxFit.cover,
-                    cacheWidth: 700,
-                  ),
-                  DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: [
-                          Colors.transparent,
-                          AppColors.purpleDark.withValues(alpha: 0.85),
-                        ],
-                      ),
-                    ),
-                  ),
+                  NewsImage(item: item),
                   Positioned(
                     left: 12,
                     top: 12,

@@ -26,6 +26,22 @@ class UserProfile {
   String? rejectReason;
   String? photoPath;
 
+  /// Dari respons backend. NIK/KK dari server selalu sudah tersamar ("3603 •••• •••• 0001"),
+  /// sehingga `maskedNik` menampilkannya apa adanya. Kata sandi tidak pernah dikirim server.
+  factory UserProfile.fromJson(Map<String, dynamic> j) => UserProfile(
+    name: j['name'] as String,
+    nik: (j['nik_masked'] as String?) ?? '',
+    kk: (j['kk_masked'] as String?) ?? '',
+    phone: (j['phone'] as String?) ?? '',
+    password: '',
+    status: switch (j['verification_status']) {
+      'verified' => VerificationStatus.verified,
+      'rejected' => VerificationStatus.rejected,
+      _ => VerificationStatus.pending,
+    },
+    rejectReason: j['reject_reason'] as String?,
+  );
+
   String get firstName => name.trim().split(' ').first;
   String get maskedNik => nik.length == 16
       ? '${nik.substring(0, 4)} •••• •••• ${nik.substring(12)}'
@@ -199,6 +215,7 @@ class NewsItem {
     required this.category,
     required this.date,
     required this.author,
+    this.imageUrl,
   });
   final String id;
   final String title;
@@ -206,6 +223,22 @@ class NewsItem {
   final NewsCategory category;
   final DateTime date;
   final String author;
+
+  /// Gambar yang diunggah pegawai desa lewat dashboard (null bila tidak ada).
+  final String? imageUrl;
+
+  /// Dari respons backend GET /news.
+  factory NewsItem.fromJson(Map<String, dynamic> j) => NewsItem(
+    id: '${j['id']}',
+    title: j['title'] as String,
+    body: j['body'] as String,
+    category: j['category'] == 'pengumuman'
+        ? NewsCategory.pengumuman
+        : NewsCategory.berita,
+    date: DateTime.parse(j['published_at'] as String).toLocal(),
+    author: (j['author'] as String?) ?? 'Admin Desa',
+    imageUrl: j['image_url'] as String?,
+  );
 
   String get categoryLabel =>
       category == NewsCategory.berita ? 'Berita' : 'Pengumuman';

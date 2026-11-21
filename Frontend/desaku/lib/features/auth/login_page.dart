@@ -12,11 +12,12 @@ import 'verification_page.dart';
 
 /// Rute tujuan setelah login berhasil: beranda bila terverifikasi,
 /// selain itu halaman status verifikasi (FR-03, AB-01).
-Route<void> homeRouteFor(UserProfile user) => MaterialPageRoute(
-  builder: (_) => user.status == VerificationStatus.verified
-      ? const MainShell()
-      : const VerificationPage(),
-);
+Widget homeScreenFor(UserProfile user) => user.status == VerificationStatus.verified
+    ? const MainShell()
+    : const VerificationPage();
+
+Route<void> homeRouteFor(UserProfile user) =>
+    MaterialPageRoute(builder: (_) => homeScreenFor(user));
 
 class LoginPage extends StatefulWidget {
   const LoginPage({super.key});
@@ -56,18 +57,17 @@ class _LoginPageState extends State<LoginPage> {
     setState(() => _error = null);
     if (!_formKey.currentState!.validate()) return;
     setState(() => _loading = true);
-    // TODO(backend): POST /auth/login
-    await Future<void>.delayed(const Duration(milliseconds: 700));
+    final err = await appState.login(_id.text.trim(), _password.text);
     if (!mounted) return;
-    final user = appState.login(_id.text.trim(), _password.text);
     setState(() => _loading = false);
-    if (user == null) {
-      setState(
-        () => _error = 'NIK/nomor telepon atau kata sandi salah. Periksa kembali data Anda.',
-      );
+    if (err != null) {
+      setState(() => _error = err);
       return;
     }
-    Navigator.of(context).pushAndRemoveUntil(homeRouteFor(user), (_) => false);
+    Navigator.of(context).pushAndRemoveUntil(
+      homeRouteFor(appState.user!),
+      (_) => false,
+    );
   }
 
   @override
@@ -223,14 +223,6 @@ class _LoginPageState extends State<LoginPage> {
                   'Kantor Desa Sukamaju • Senin–Jumat',
                   'Jam layanan 08.00 – 15.00 WIB',
                 ],
-              ),
-              const SizedBox(height: 14),
-              // TODO(backend): hapus kartu demo ini setelah login terhubung ke server.
-              const InfoBanner(
-                title: 'Akun Demo',
-                icon: Icons.science_outlined,
-                color: AppColors.info,
-                text: 'NIK 3603010101900001\nKata sandi demo1234',
               ),
               const SizedBox(height: 14),
               const Text(

@@ -1,7 +1,6 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 
+import '../../core/app_state.dart';
 import '../../core/app_theme.dart';
 import '../../widgets/batik_widgets.dart';
 import 'login_page.dart';
@@ -14,28 +13,30 @@ class SplashPage extends StatefulWidget {
 }
 
 class _SplashPageState extends State<SplashPage> {
-  Timer? _timer;
-
   @override
   void initState() {
     super.initState();
-    _timer = Timer(const Duration(milliseconds: 2200), () {
-      if (!mounted) return;
-      Navigator.of(context).pushReplacement(
-        PageRouteBuilder(
-          transitionDuration: const Duration(milliseconds: 500),
-          pageBuilder: (_, _, _) => const LoginPage(),
-          transitionsBuilder: (_, a, _, child) =>
-              FadeTransition(opacity: a, child: child),
-        ),
-      );
-    });
+    _boot();
   }
 
-  @override
-  void dispose() {
-    _timer?.cancel();
-    super.dispose();
+  /// Splash tampil minimal 2,2 detik sambil memeriksa token yang tersimpan:
+  /// masih berlaku → langsung ke beranda/verifikasi, selain itu → login.
+  Future<void> _boot() async {
+    final results = await Future.wait<Object?>([
+      appState.restoreSession(),
+      Future<void>.delayed(const Duration(milliseconds: 2200)),
+    ]);
+    if (!mounted) return;
+    final restored = results.first == true && appState.user != null;
+    final Widget next = restored ? homeScreenFor(appState.user!) : const LoginPage();
+    Navigator.of(context).pushReplacement(
+      PageRouteBuilder(
+        transitionDuration: const Duration(milliseconds: 500),
+        pageBuilder: (_, _, _) => next,
+        transitionsBuilder: (_, a, _, child) =>
+            FadeTransition(opacity: a, child: child),
+      ),
+    );
   }
 
   @override

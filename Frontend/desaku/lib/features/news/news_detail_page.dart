@@ -4,6 +4,7 @@ import '../../core/app_state.dart';
 import '../../core/app_theme.dart';
 import '../../core/formatters.dart';
 import '../../widgets/batik_widgets.dart';
+import '../../widgets/news_image.dart';
 import '../../widgets/form_widgets.dart';
 
 class NewsDetailPage extends StatelessWidget {
@@ -12,7 +13,19 @@ class NewsDetailPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final n = appState.news.firstWhere((e) => e.id == newsId);
+    final n = appState.news.where((e) => e.id == newsId).firstOrNull;
+    if (n == null) {
+      return Scaffold(
+        appBar: desaAppBar('Detail Berita'),
+        body: const Center(
+          child: EmptyState(
+            icon: Icons.newspaper_rounded,
+            title: 'Berita tidak ditemukan',
+            message: 'Berita ini mungkin sudah dihapus oleh admin desa.',
+          ),
+        ),
+      );
+    }
     return Scaffold(
       appBar: desaAppBar('Detail Berita'),
       body: ListView(
@@ -21,29 +34,9 @@ class NewsDetailPage extends StatelessWidget {
           ClipRRect(
             borderRadius: BorderRadius.circular(20),
             child: SizedBox(
-              height: 150,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  Image.asset(
-                    AppAssets.batik2,
-                    fit: BoxFit.cover,
-                    cacheWidth: 900,
-                  ),
-                  DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: [
-                          Colors.transparent,
-                          AppColors.purpleDark.withValues(alpha: 0.85),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-              ),
+              height: n.imageUrl != null ? 210 : 150,
+              width: double.infinity,
+              child: NewsImage(item: n, cacheWidth: 900),
             ),
           ),
           const SizedBox(height: 14),

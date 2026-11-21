@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'api_client.dart';
 import 'models.dart';
 
 /// State aplikasi sementara (in-memory) dengan data contoh.
@@ -38,57 +39,109 @@ class AppState extends ChangeNotifier {
   // ---------------------------------------------------------------- akun
 
   /// FR-01, FR-02, FR-03. Mengembalikan pesan error, atau null jika berhasil.
-  String? register({
+  Future<String?> register({
     required String name,
     required String nik,
     required String kk,
     required String phone,
     required String password,
-  }) {
-    if (_takenNiks.contains(nik)) {
-      return 'NIK sudah terdaftar pada akun lain. Hubungi kantor desa bila ini kesalahan.';
-    }
-    _takenNiks.add(nik);
-    user = UserProfile(
-      name: name,
-      nik: nik,
-      kk: kk,
-      phone: phone,
-      password: password,
-    );
-    notifications = [];
-    applications = [];
-    myActivityIds = {};
-    notifyListeners();
-    return null;
-  }
-
-  /// FR-05. Mengembalikan null bila kredensial salah.
-  UserProfile? login(String identifier, String password) {
-    final u = user;
-    if (u != null && (identifier == u.nik || _samePhone(identifier, u.phone))) {
-      return u.password == password ? u : null;
-    }
-    // Akun demo (terverifikasi) untuk menguji seluruh fitur.
-    if (identifier == demoNik && password == demoPassword) {
-      _seed();
-      user = UserProfile(
-        name: 'Azkiya Zahrul Umam',
-        nik: demoNik,
-        kk: '3603010101900099',
-        phone: '81234567890',
-        password: demoPassword,
-        status: VerificationStatus.verified,
+  }) async {
+    try {
+      final res = await api.post(
+        '/auth/register',
+        body: {'name': name, 'nik': nik, 'kk': kk, 'phone': phone, 'password': password},
+        handleUnauthorized: false,
       );
+      await _startSession(res);
+      // Akun baru belum punya riwayat. TODO(backend): hapus saat daftar dimuat dari server.
+      notifications = [];
+      applications = [];
+      myActivityIds = {};
+      await loadNews();
       notifyListeners();
-      return user;
+      return null;
+    } on ApiException catch (e) {
+      return e.displayMessage; // FR-02: NIK ganda ditolak server
     }
-    return null;
   }
 
-  bool _samePhone(String a, String b) {
-    String norm(String s) => s.replaceFirst(RegExp(r'^(\+62|62|0)'), '');
-    return norm(a) == norm(b);
+  /// FR-05. Mengembalikan pesan error, atau null jika berhasil.
+  Future<String?> login(String identifier, String password) async {
+    try {
+      final res = await api.post(
+        '/auth/login',
+        body: {'identifier': identifier, 'password': password},
+        handleUnauthorized: false,
+      );
+      _seed(); // TODO(backend): data contoh di bawah akan diganti data dari server
+      await _startSession(res);
+      await loadNews();
+      notifyListeners();
+      return null;
+    } on ApiException catch (e) {
+      return e.displayMessage;
+    }
+  }
+
+  /// Berita dan pengumuman dari server, termasuk gambar yang diunggah admin desa.
+  /// Bila gagal, daftar yang sedang tampil dipertahankan.
+  Future<String?> loadNews() async {
+    try {
+      final res = await api.get('/news');
+      news = [
+        for (final e in res['data'] as List) NewsItem.fromJson(e as Map<String, dynamic>),
+      ];
+      notifyListeners();
+      return null;
+    } on ApiException catch (e) {
+      return e.displayMessage;
+    }
+  }
+
+  Future<void> _startSession(Map<String, dynamic> res) async {
+    await api.setToken(res['token'] as String);
+    user = UserProfile.fromJson(res['user'] as Map<String, dynamic>);
+  }
+
+  /// Memulihkan sesi dari token yang tersimpan (dipanggil saat aplikasi dibuka).
+  /// Mengembalikan true bila pengguna masih login.
+  Future<bool> restoreSession() async {
+    try {
+      await api.loadToken();
+      if (!api.hasToken) return false;
+      final res = await api.get('/me', handleUnauthorized: false);
+      _seed(); // TODO(backend): hapus saat data dimuat dari server
+      user = UserProfile.fromJson(res['data'] as Map<String, dynamic>);
+      await loadNews();
+      notifyListeners();
+      return true;
+    } on ApiException catch (e) {
+      // Token ditolak: buang. Gangguan jaringan: token dipertahankan, pengguna masuk manual.
+      if (e.isUnauthorized) await api.clearToken();
+      return false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Mengambil ulang profil dan status verifikasi dari server (admin bisa saja sudah memutuskan).
+  Future<String?> refreshProfile() async {
+    try {
+      final res = await api.get('/me');
+      final fresh = UserProfile.fromJson(res['data'] as Map<String, dynamic>);
+      fresh.photoPath = user?.photoPath;
+      user = fresh;
+      notifyListeners();
+      return null;
+    } on ApiException catch (e) {
+      return e.displayMessage;
+    }
+  }
+
+  /// Dipanggil saat server menolak token (sesi berakhir).
+  void sessionExpired() {
+    user = null;
+    notifyListeners();
   }
 
   void resetPassword(String newPassword) {
@@ -96,29 +149,17 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  void logout() {
+  /// Keluar: token dicabut di server (bila bisa) lalu dihapus dari perangkat.
+  Future<void> logout() async {
+    final hadToken = api.hasToken;
     user = null;
     notifyListeners();
-  }
-
-  /// FR-04 (disimulasikan; pada produk nyata dilakukan admin di panel web).
-  void simulateVerification({required bool approve, String? reason}) {
-    final u = user;
-    if (u == null) return;
-    u.status = approve
-        ? VerificationStatus.verified
-        : VerificationStatus.rejected;
-    u.rejectReason = approve
-        ? null
-        : (reason ?? 'Nomor KK tidak sesuai dengan data kependudukan desa.');
-    _notify(
-      approve ? 'Akun Anda telah diverifikasi' : 'Verifikasi akun ditolak',
-      approve
-          ? 'Selamat datang di DesaKu. Anda kini dapat mendaftar kegiatan dan mengajukan bantuan.'
-          : u.rejectReason!,
-      NotifType.account,
-    );
-    notifyListeners();
+    if (hadToken) {
+      try {
+        await api.post('/auth/logout', handleUnauthorized: false);
+      } catch (_) {} // gagal jaringan pun, token lokal tetap dihapus
+    }
+    await api.clearToken();
   }
 
   /// FR-06: hanya telepon dan foto yang boleh diubah.

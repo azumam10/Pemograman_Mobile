@@ -51,16 +51,14 @@ class _RegisterPageState extends State<RegisterPage> {
       return;
     }
     setState(() => _loading = true);
-    // TODO(backend): POST /auth/register
-    await Future<void>.delayed(const Duration(milliseconds: 800));
-    if (!mounted) return;
-    final err = appState.register(
+    final err = await appState.register(
       name: _name.text.trim(),
       nik: _nik.text.trim(),
       kk: _kk.text.trim(),
       phone: _phone.text.trim().replaceFirst(RegExp(r'^0'), ''),
       password: _password.text,
     );
+    if (!mounted) return;
     setState(() => _loading = false);
     if (err != null) {
       setState(() => _error = err); // FR-02: NIK ganda ditolak.
