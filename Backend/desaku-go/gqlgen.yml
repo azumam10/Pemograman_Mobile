@@ -1,0 +1,71 @@
+# Konfigurasi gqlgen. Regenerasi: go run github.com/99designs/gqlgen generate
+schema:
+  - app/graphql/schema/*.graphqls
+
+exec:
+  filename: app/graphql/generated/generated.go
+  package: generated
+
+model:
+  filename: app/graphql/model/models_gen.go
+  package: model
+
+resolver:
+  layout: single-file
+  filename: app/graphql/resolvers/schema.resolvers.go
+  package: resolvers
+  type: Resolver
+
+autobind: []
+omit_slice_element_pointers: false
+call_argument_directives_with_null: false
+
+models:
+  ID:
+    model: github.com/99designs/gqlgen/graphql.IntID
+  Int:
+    model: github.com/99designs/gqlgen/graphql.Int
+  Time:
+    model: github.com/99designs/gqlgen/graphql.Time
+
+  UserRole:           { model: desaku/app/enums.UserRole }
+  VerificationStatus: { model: desaku/app/enums.VerificationStatus }
+  ApplicationStatus:  { model: desaku/app/enums.ApplicationStatus }
+  NewsCategory:       { model: desaku/app/enums.NewsCategory }
+  ActivityStatus:     { model: desaku/app/enums.ActivityStatus }
+  NotifType:          { model: desaku/app/enums.NotifType }
+  FieldKind:          { model: desaku/app/enums.FieldKind }
+
+  PageInfo:    { model: desaku/app/support.Page }
+  User:        { model: desaku/app/models.User }
+  News:        { model: desaku/app/models.News, fields: { author: { fieldName: AuthorName } } }
+  Activity:    { model: desaku/app/models.Activity }
+  Registration: { model: desaku/app/models.ActivityRegistration }
+  FormField:   { model: desaku/app/models.FormField }
+  FormFieldInput: { model: desaku/app/models.FormField }
+  AidProgram:
+    model: desaku/app/models.AidProgram
+    fields:
+      periodStart: { fieldName: PeriodStartDate }
+      periodEnd:   { fieldName: PeriodEndDate }
+  Answer:      { model: desaku/app/models.Answer }
+  ApplicationDocument: { model: desaku/app/models.ApplicationDocument }
+  StatusHistory: { model: desaku/app/models.ApplicationStatusHistory }
+  AidApplication:
+    model: desaku/app/models.AidApplication
+    fields:
+      programId: { fieldName: AidProgramID }
+      reason:    { fieldName: StatusReason }
+  Notification: { model: desaku/app/models.Notification }
+  ActivityLog:  { model: desaku/app/models.ActivityLog }
+  Delivery:     { model: desaku/app/models.Delivery }
+  SystemInfo:   { model: desaku/app/services.SystemInfo }
+  SystemCount:  { model: desaku/app/services.SystemCount }
+  DeliveryStat: { model: desaku/app/services.DeliveryStat }
+
+  AdminDashboard:  { model: desaku/app/services.Dashboard }
+  DashboardKPI:    { model: desaku/app/services.KPI }
+  ChartPoint:      { model: desaku/app/services.Point }
+  ChartPart:       { model: desaku/app/services.Part }
+  ProgramChartRow: { model: desaku/app/services.ProgramRow }
+  ActivityMeter:   { model: desaku/app/services.ActivityMeter }

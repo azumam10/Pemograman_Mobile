@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# Menjalankan seluruh tes di container Go sementara (memakai SQLite, tidak menyentuh MySQL).
+cd "$(dirname "$0")/.."
+exec docker run --rm -v "$PWD":/src -w /src -e CGO_ENABLED=0 golang:1.26-alpine go test -count=1 ./... "$@"

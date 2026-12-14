@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# Menjalankan perintah artisan di dalam container app. Contoh: bin/artisan migrate:fresh --seed
+cd "$(dirname "$0")/.."
+exec docker compose exec app /app/artisan "$@"

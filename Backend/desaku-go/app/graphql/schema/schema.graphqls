@@ -1,0 +1,428 @@
+# DesaKu GraphQL API.
+# Endpoint: POST /graphql   (header: Authorization: Bearer <token>)
+# Unggah berkas memakai spesifikasi graphql-multipart-request.
+
+scalar Time
+scalar Upload
+
+"Wajib login (warga atau admin)."
+directive @auth on FIELD_DEFINITION
+"Wajib login sebagai warga yang sudah diverifikasi admin desa (BR-01)."
+directive @verified on FIELD_DEFINITION
+"Admin penuh atau admin konten."
+directive @staff on FIELD_DEFINITION
+"Hanya admin penuh."
+directive @admin on FIELD_DEFINITION
+"Hanya Super Admin: kelola pengguna, peran, dan kondisi sistem."
+directive @superAdmin on FIELD_DEFINITION
+
+# ------------------------------------------------------------------ enum
+enum UserRole { RESIDENT SUPER_ADMIN ADMIN CONTENT_ADMIN }
+enum VerificationStatus { PENDING VERIFIED REJECTED }
+enum ApplicationStatus { SENT VERIFYING NEEDS_FIX APPROVED REJECTED }
+enum NewsCategory { BERITA PENGUMUMAN }
+enum ActivityStatus { PUBLISHED CANCELLED }
+enum NotifType { ACTIVITY AID NEWS ACCOUNT }
+enum FieldKind { TEXT NUMBER MULTILINE CHOICE }
+
+# ------------------------------------------------------------------ umum
+type MessageResult { message: String! }
+type PageInfo { total: Int!, page: Int!, perPage: Int!, lastPage: Int! }
+
+# ------------------------------------------------------------------ akun
+type User {
+  id: ID!
+  name: String!
+  email: String
+  phone: String
+  "NIK tersamar: 3603 •••• •••• 0001"
+  nikMasked: String
+  kkMasked: String
+  role: UserRole!
+  verificationStatus: VerificationStatus!
+  rejectReason: String
+  photoUrl: String
+  "Email untuk pemberitahuan (aktif setelah dikonfirmasi)"
+  contactEmail: String
+  contactEmailVerified: Boolean!
+  notifyWhatsapp: Boolean!
+  notifyEmail: Boolean!
+  "Akun dinonaktifkan: tidak bisa masuk."
+  isDisabled: Boolean!
+  "Pemakaian token terakhir (hanya terisi di daftar pengguna Super Admin)."
+  lastActiveAt: Time
+  createdAt: Time!
+}
+type UserPage { items: [User!]!, pageInfo: PageInfo! }
+input UserUpdateInput { name: String!, email: String!, role: UserRole! }
+
+type SystemCount { label: String!, value: Int! }
+type DeliveryStat { channel: String!, status: String!, count: Int! }
+"Kondisi sistem tanpa rahasia (tidak memuat kunci, kata sandi, atau token)."
+type SystemInfo {
+  appEnv: String!
+  goVersion: String!
+  dbDriver: String!
+  debug: Boolean!
+  playground: Boolean!
+  fcmEnabled: Boolean!
+  whatsappEnabled: Boolean!
+  emailEnabled: Boolean!
+  uptimeSeconds: Int!
+  startedAt: Time!
+  counts: [SystemCount!]!
+  "Pesan 30 hari terakhir per saluran dan status."
+  deliveryStats: [DeliveryStat!]!
+}
+
+"Saluran pengiriman yang aktif di server ini (WhatsApp/email dapat dimatikan oleh pengelola)."
+type DeliveryChannels { whatsapp: Boolean!, email: Boolean! }
+
+"Satu pesan WhatsApp/email dalam antrean. Tujuan disamarkan; isi pesan tidak ditampilkan."
+type Delivery {
+  id: ID!
+  channel: String!
+  kind: String!
+  recipientMasked: String!
+  "pending | sent | failed | skipped"
+  status: String!
+  attempts: Int!
+  lastError: String
+  createdAt: Time!
+  sentAt: Time
+}
+type DeliveryPage { items: [Delivery!]!, pageInfo: PageInfo!, pending: Int!, failed: Int! }
+
+type AuthPayload { token: String!, user: User! }
+"debugCode hanya terisi saat APP_DEBUG=true."
+type OtpRequestResult { message: String!, debugCode: String }
+
+input RegisterInput {
+  name: String!
+  nik: String!
+  kk: String!
+  phone: String!
+  password: String!
+}
+
+# ------------------------------------------------------------------ berita
+type News {
+  id: ID!
+  title: String!
+  body: String!
+  excerpt: String!
+  category: NewsCategory!
+  categoryLabel: String!
+  imageUrl: String
+  publishedAt: Time!
+  author: String!
+}
+type NewsPage { items: [News!]!, pageInfo: PageInfo! }
+
+input NewsInput {
+  title: String!
+  body: String!
+  category: NewsCategory!
+  publishedAt: Time!
+  image: Upload
+}
+
+# ------------------------------------------------------------------ kegiatan
+type Activity {
+  id: ID!
+  title: String!
+  description: String!
+  startsAt: Time!
+  location: String!
+  organizer: String!
+  category: String!
+  quota: Int!
+  status: ActivityStatus!
+  registered: Int!
+  remaining: Int!
+  isFull: Boolean!
+  isPast: Boolean!
+  isCancelled: Boolean!
+  cancelDeadline: Time!
+  canCancel: Boolean!
+  "Apakah pengguna yang sedang login terdaftar."
+  isRegistered: Boolean!
+}
+type ActivityPage { items: [Activity!]!, pageInfo: PageInfo! }
+
+type Registration {
+  id: ID!
+  user: User!
+  registeredAt: Time!
+}
+
+input ActivityInput {
+  title: String!
+  description: String!
+  startsAt: Time!
+  location: String!
+  organizer: String!
+  category: String!
+  quota: Int!
+}
+
+# ------------------------------------------------------------------ bantuan
+type FormField {
+  key: String!
+  label: String!
+  kind: FieldKind!
+  hint: String
+  options: [String!]
+}
+
+type AidProgram {
+  id: ID!
+  name: String!
+  description: String!
+  icon: String!
+  requirements: [String!]!
+  formFields: [FormField!]!
+  "Urutan = nomor dokumen saat mengunggah (index 0, 1, …)."
+  requiredDocuments: [String!]!
+  "YYYY-MM-DD"
+  periodStart: String!
+  periodEnd: String!
+  isActive: Boolean!
+  isOpen: Boolean!
+  notStarted: Boolean!
+  "Id pengajuan milik saya pada program ini (null bila belum mengajukan)."
+  myApplicationId: ID
+  applicationsCount: Int!
+}
+type AidProgramPage { items: [AidProgram!]!, pageInfo: PageInfo! }
+
+type Answer { key: String!, label: String!, value: String! }
+
+type ApplicationDocument {
+  id: ID!
+  label: String!
+  fileName: String!
+  sizeBytes: Int!
+  "Berkas hanya bisa diunduh lewat REST dengan header Bearer."
+  downloadUrl: String!
+}
+
+type StatusHistory {
+  status: ApplicationStatus!
+  statusLabel: String!
+  reason: String
+  time: Time!
+}
+
+type AidApplication {
+  id: ID!
+  user: User
+  program: AidProgram!
+  programId: ID!
+  answers: [Answer!]!
+  status: ApplicationStatus!
+  statusLabel: String!
+  reason: String
+  submittedAt: Time!
+  documents: [ApplicationDocument!]!
+  history: [StatusHistory!]!
+}
+type ApplicationPage { items: [AidApplication!]!, pageInfo: PageInfo! }
+
+input AnswerInput { key: String!, value: String! }
+"index = urutan di requiredDocuments program."
+input DocumentInput { index: Int!, file: Upload! }
+
+input FormFieldInput {
+  key: String!
+  label: String!
+  kind: FieldKind!
+  hint: String
+  options: [String!]
+}
+input AidProgramInput {
+  name: String!
+  description: String!
+  icon: String!
+  requirements: [String!]!
+  requiredDocuments: [String!]!
+  formFields: [FormFieldInput!]!
+  "YYYY-MM-DD"
+  periodStart: String!
+  periodEnd: String!
+  isActive: Boolean!
+}
+
+# ------------------------------------------------------------------ notifikasi
+type Notification {
+  "UUID"
+  id: String!
+  type: NotifType!
+  title: String!
+  body: String!
+  "id kegiatan / pengajuan / berita sesuai type."
+  targetId: String
+  read: Boolean!
+  time: Time!
+}
+type NotificationPage { items: [Notification!]!, pageInfo: PageInfo! }
+
+# ------------------------------------------------------------------ admin
+type ResidentPage { items: [User!]!, pageInfo: PageInfo! }
+
+type ActivityLog {
+  id: ID!
+  admin: User
+  action: String!
+  description: String!
+  createdAt: Time!
+}
+type ActivityLogPage { items: [ActivityLog!]!, pageInfo: PageInfo! }
+
+input AdminUserInput {
+  name: String!
+  email: String!
+  password: String!
+  role: UserRole!
+}
+
+type ChartPoint { label: String!, title: String!, value: Int! }
+type ChartPart { label: String!, value: Int!, color: String! }
+type ProgramChartRow { label: String!, segments: [ChartPart!]!, total: Int! }
+type ActivityMeter {
+  id: ID!
+  name: String!
+  sub: String!
+  value: Int!
+  max: Int!
+  percent: Int!
+  "calm | warn"
+  tone: String!
+  state: String!
+}
+type DashboardKPI {
+  verified: Int!
+  residentsTotal: Int!
+  newResidents: Int!
+  newResidentsDelta: Int!
+  pending: Int!
+  waiting: Int!
+  waitingLate: Int!
+  apps: Int!
+  appsDelta: Int!
+  upcoming: Int!
+  upcomingRegistered: Int!
+  programsOpen: Int!
+  programsTotal: Int!
+  news: Int!
+  announcements: Int!
+}
+"FR-27. Admin konten hanya mendapat bagian kegiatan dan berita (full = false)."
+type AdminDashboard {
+  days: Int!
+  full: Boolean!
+  kpi: DashboardKPI!
+  newResidentsSeries: [ChartPoint!]!
+  appsSeries: [ChartPoint!]!
+  statusParts: [ChartPart!]!
+  programRows: [ProgramChartRow!]!
+  verificationParts: [ChartPart!]!
+  activities: [ActivityMeter!]!
+  pendingResidents: [User!]!
+  waitingApplications: [AidApplication!]!
+  latestNews: [News!]!
+}
+
+# ------------------------------------------------------------------ Query & Mutation
+type Query {
+  me: User! @auth
+
+  news(category: NewsCategory, page: Int = 1, perPage: Int = 20): NewsPage! @auth
+  newsItem(id: ID!): News! @auth
+
+  activities(category: String, upcoming: Boolean = false): [Activity!]! @auth
+  activity(id: ID!): Activity! @auth
+  myActivities: [Activity!]! @auth
+
+  aidPrograms: [AidProgram!]! @auth
+  aidProgram(id: ID!): AidProgram! @auth
+  myApplications: [AidApplication!]! @auth
+  application(id: ID!): AidApplication! @auth
+
+  notifications(page: Int = 1, perPage: Int = 30): NotificationPage! @auth
+  unreadNotificationCount: Int! @auth
+  deliveryChannels: DeliveryChannels! @auth
+
+  # ---- panel admin
+  adminDashboard(range: Int = 30): AdminDashboard! @staff
+  adminActivities(page: Int = 1, perPage: Int = 15): ActivityPage! @staff
+  activityParticipants(activityId: ID!): [Registration!]! @staff
+  adminNews(page: Int = 1, perPage: Int = 15): NewsPage! @staff
+  adminNewsItem(id: ID!): News! @staff
+
+  residents(status: VerificationStatus, query: String, page: Int = 1, perPage: Int = 15): ResidentPage! @admin
+  resident(id: ID!): User! @admin
+  adminPrograms(page: Int = 1, perPage: Int = 15): AidProgramPage! @admin
+  adminProgram(id: ID!): AidProgram! @admin
+  adminApplications(status: ApplicationStatus, programId: ID, query: String, page: Int = 1, perPage: Int = 15): ApplicationPage! @admin
+  adminApplication(id: ID!): AidApplication! @admin
+  adminUsers: [User!]! @superAdmin
+  users(role: UserRole, status: String, query: String, page: Int = 1, perPage: Int = 15): UserPage! @superAdmin
+  systemInfo: SystemInfo! @superAdmin
+  activityLogs(page: Int = 1, perPage: Int = 25): ActivityLogPage! @admin
+  deliveries(status: String, channel: String, page: Int = 1, perPage: Int = 20): DeliveryPage! @admin
+}
+
+type Mutation {
+  # ---- akun (publik)
+  register(input: RegisterInput!): AuthPayload!
+  login(identifier: String!, password: String!): AuthPayload!
+  adminLogin(email: String!, password: String!): AuthPayload!
+  forgotPassword(phone: String!): OtpRequestResult!
+  resetPassword(phone: String!, code: String!, password: String!): MessageResult!
+
+  # ---- akun (login)
+  logout: MessageResult! @auth
+  updatePhone(phone: String!): User! @auth
+  uploadPhoto(photo: Upload!): User! @auth
+  "Kirim kode konfirmasi ke email. Email baru dipakai untuk pemberitahuan setelah confirmEmail."
+  requestEmailVerification(email: String!): MessageResult! @auth
+  confirmEmail(code: String!): User! @auth
+  removeContactEmail: User! @auth
+  "Pilih saluran pemberitahuan. Kode OTP tidak terpengaruh."
+  setNotificationPrefs(whatsapp: Boolean!, email: Boolean!): User! @auth
+  saveDeviceToken(token: String!, platform: String): MessageResult! @auth
+  removeDeviceToken(token: String!): MessageResult! @auth
+
+  # ---- warga terverifikasi
+  registerForActivity(activityId: ID!): Activity! @verified
+  cancelActivityRegistration(activityId: ID!): Activity! @verified
+  submitApplication(programId: ID!, answers: [AnswerInput!]!, documents: [DocumentInput!]!): AidApplication! @verified
+  resubmitApplication(applicationId: ID!, answers: [AnswerInput!]!, documents: [DocumentInput!]): AidApplication! @verified
+
+  markNotificationRead(id: String!): Notification! @auth
+  markAllNotificationsRead: MessageResult! @auth
+
+  # ---- panel admin
+  approveResident(id: ID!): User! @admin
+  rejectResident(id: ID!, reason: String!): User! @admin
+  changeApplicationStatus(applicationId: ID!, status: ApplicationStatus!, reason: String): AidApplication! @admin
+  createAidProgram(input: AidProgramInput!): AidProgram! @admin
+  updateAidProgram(id: ID!, input: AidProgramInput!): AidProgram! @admin
+  deleteAidProgram(id: ID!): MessageResult! @admin
+  createAdminUser(input: AdminUserInput!): User! @superAdmin
+  deleteAdminUser(id: ID!): MessageResult! @superAdmin
+  updateUser(id: ID!, input: UserUpdateInput!): User! @superAdmin
+  "Nonaktifkan/aktifkan akun (pegawai atau warga). Menonaktifkan mencabut semua sesi."
+  setUserDisabled(id: ID!, disabled: Boolean!): User! @superAdmin
+  resetUserPassword(id: ID!, password: String!): MessageResult! @superAdmin
+
+  createActivity(input: ActivityInput!): Activity! @staff
+  updateActivity(id: ID!, input: ActivityInput!): Activity! @staff
+  cancelActivity(id: ID!): Activity! @staff
+  deleteActivity(id: ID!): MessageResult! @staff
+  createNews(input: NewsInput!): News! @staff
+  updateNews(id: ID!, input: NewsInput!): News! @staff
+  deleteNews(id: ID!): MessageResult! @staff
+  retryDelivery(id: ID!): Delivery! @admin
+}

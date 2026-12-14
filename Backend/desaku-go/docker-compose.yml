@@ -1,0 +1,118 @@
+name: desaku-go
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  # ── API Go (GraphQL + REST kompatibel). Satu-satunya yang terbuka ke luar ──
+  app:
+    build: .
+    image: desaku_go:latest
+    restart: ${RESTART_POLICY:-no}
+    ports:
+      - "${APP_BIND:-127.0.0.1}:${APP_PORT:-8000}:8000"
+    environment:
+      TZ: ${TZ:-Asia/Jakarta}
+      APP_ENV: ${APP_ENV:-local}
+      APP_DEBUG: ${APP_DEBUG:-true}
+      APP_KEY: ${APP_KEY:?isi APP_KEY di .env (jalankan bin/setup)}
+      APP_URL: ${APP_URL:-http://localhost:8000}
+      AUTO_MIGRATE: ${AUTO_MIGRATE:-true}
+      GRAPHQL_PLAYGROUND: ${GRAPHQL_PLAYGROUND:-true}
+      TRUST_PROXY: ${TRUST_PROXY:-false}
+      CORS_ORIGINS: ${CORS_ORIGINS:-}
+      DB_CONNECTION: mysql
+      DB_HOST: db
+      DB_PORT: 3306
+      DB_DATABASE: ${DB_DATABASE:-desaku}
+      DB_USERNAME: ${DB_USERNAME:-desaku}
+      DB_PASSWORD: ${DB_PASSWORD:?isi DB_PASSWORD di .env (jalankan bin/setup)}
+      EMAIL_DRIVER: ${EMAIL_DRIVER:-log}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_ENCRYPTION: ${SMTP_ENCRYPTION:-starttls}
+      MAIL_FROM_ADDRESS: ${MAIL_FROM_ADDRESS:-no-reply@desaku.local}
+      MAIL_FROM_NAME: ${MAIL_FROM_NAME:-DesaKu}
+      EMAIL_DAILY_LIMIT: ${EMAIL_DAILY_LIMIT:-300}
+      WHATSAPP_DRIVER: ${WHATSAPP_DRIVER:-off}
+      WA_GATEWAY_URL: ${WA_GATEWAY_URL:-}
+      WA_GATEWAY_TOKEN: ${WA_GATEWAY_TOKEN:-}
+      WA_GATEWAY_AUTH_HEADER: ${WA_GATEWAY_AUTH_HEADER:-Authorization}
+      WA_GATEWAY_TARGET_FIELD: ${WA_GATEWAY_TARGET_FIELD:-target}
+      WA_GATEWAY_MESSAGE_FIELD: ${WA_GATEWAY_MESSAGE_FIELD:-message}
+      WA_GATEWAY_EXTRA: ${WA_GATEWAY_EXTRA:-countryCode=62}
+      WA_DELAY_SECONDS: ${WA_DELAY_SECONDS:-6}
+      NOTIFY_BROADCAST_CHANNELS: ${NOTIFY_BROADCAST_CHANNELS:-email}
+      FCM_PROJECT_ID: ${FCM_PROJECT_ID:-}
+      FCM_CREDENTIALS: ${FCM_CREDENTIALS:-}
+    volumes:
+      - storage_data:/app/storage   # foto, gambar berita, dokumen pengajuan (privat)
+    read_only: true
+    tmpfs:
+      - /tmp   # Go menaruh unggahan besar sementara di sini (root filesystem read-only)
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    logging: *logging
+    networks: [web, backend]
+    depends_on:
+      db:
+        condition: service_healthy
+
+  # ── MySQL ──
+  db:
+    image: mysql:8.4
+    restart: ${RESTART_POLICY:-no}
+    environment:
+      TZ: ${TZ:-Asia/Jakarta}
+      MYSQL_DATABASE: ${DB_DATABASE:-desaku}
+      MYSQL_USER: ${DB_USERNAME:-desaku}
+      MYSQL_PASSWORD: ${DB_PASSWORD:?isi DB_PASSWORD di .env}
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?isi DB_ROOT_PASSWORD di .env}
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci"]
+    volumes:
+      - db_data:/var/lib/mysql
+    security_opt:
+      - no-new-privileges:true
+    logging: *logging
+    networks: [backend]
+    healthcheck:
+      test: ["CMD-SHELL", "MYSQL_PWD=\"$$MYSQL_ROOT_PASSWORD\" mysqladmin ping -h 127.0.0.1 -uroot --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
+  # ── Alat bantu (hanya jalan jika diminta: --profile tools) ──
+  phpmyadmin:
+    image: phpmyadmin:5.2
+    profiles: [tools]
+    environment:
+      PMA_HOST: db
+    ports:
+      - "127.0.0.1:${PMA_PORT:-8080}:80"
+    security_opt:
+      - no-new-privileges:true
+    networks: [backend, tools]
+    depends_on:
+      db:
+        condition: service_healthy
+
+networks:
+  web:
+    driver: bridge
+  # internal = tidak bisa diakses dari luar; tempat database
+  backend:
+    driver: bridge
+    internal: true
+  tools:
+    driver: bridge
+
+volumes:
+  db_data:
+  storage_data:
